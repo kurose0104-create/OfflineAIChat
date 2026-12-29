@@ -1,0 +1,43 @@
+name: Build unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project OfflineAIChat.xcodeproj \
+            -scheme OfflineAIChat \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R DerivedData/Build/Products/Release-iphoneos/OfflineAIChat.app Payload/
+          zip -r OfflineAIChat-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfflineAIChat-unsigned-ipa
+          path: OfflineAIChat-unsigned.ipa
+      - name: Publish IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view unsigned-latest >/dev/null 2>&1 || \
+            gh release create unsigned-latest --title "OfflineAIChat unsigned IPA" --notes "Unsigned IPA build. Signing is required before installation."
+          gh release upload unsigned-latest OfflineAIChat-unsigned.ipa --clobber
